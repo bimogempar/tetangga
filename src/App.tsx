@@ -5,6 +5,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Families } from './pages/Families';
 import { Residents } from './pages/Residents';
 import { Letters } from './pages/Letters';
+import type { FamilyFilter, ResidentFilter } from './lib/types';
 
 type Tab = 'beranda' | 'keluarga' | 'warga' | 'surat';
 
@@ -65,6 +66,8 @@ function Shell() {
   const { session, displayName, loading, signOut } = useAuth();
   const [tab, setTab] = useState<Tab>('beranda');
   const [presetFamily, setPresetFamily] = useState<string | null>(null);
+  const [residentFilter, setResidentFilter] = useState<ResidentFilter | null>(null);
+  const [familyFilter, setFamilyFilter] = useState<FamilyFilter | null>(null);
 
   if (loading) return <div className="loading">Memuat...</div>;
   if (!session) return <Login />;
@@ -93,23 +96,52 @@ function Shell() {
       <nav className="tabs">
         <div className="container tabs-inner">
           {TABS.map((t) => (
-            <button key={t.id} className={`tab ${t.id === tab ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+            <button
+              key={t.id}
+              className={`tab ${t.id === tab ? 'active' : ''}`}
+              onClick={() => {
+                if (t.id === 'warga') setResidentFilter(null);
+                if (t.id === 'keluarga') setFamilyFilter(null);
+                setTab(t.id);
+              }}
+            >
               {t.label}
             </button>
           ))}
         </div>
       </nav>
       <main className="container" style={{ paddingBottom: 40 }}>
-        {tab === 'beranda' && <Dashboard onGoToLetters={() => setTab('surat')} />}
+        {tab === 'beranda' && (
+          <Dashboard
+            onGoToLetters={() => setTab('surat')}
+            onGoToResidents={(filter) => {
+              setResidentFilter(filter ?? null);
+              setTab('warga');
+            }}
+            onGoToFamilies={(filter) => {
+              setFamilyFilter(filter ?? null);
+              setTab('keluarga');
+            }}
+          />
+        )}
         {tab === 'keluarga' && (
           <Families
+            presetFilter={familyFilter}
+            onClearPreset={() => setFamilyFilter(null)}
             onAddMember={(familyId) => {
               setPresetFamily(familyId);
               setTab('warga');
             }}
           />
         )}
-        {tab === 'warga' && <Residents presetFamily={presetFamily} onConsumed={() => setPresetFamily(null)} />}
+        {tab === 'warga' && (
+          <Residents
+            presetFamily={presetFamily}
+            onConsumed={() => setPresetFamily(null)}
+            presetFilter={residentFilter}
+            onClearPreset={() => setResidentFilter(null)}
+          />
+        )}
         {tab === 'surat' && <Letters />}
       </main>
     </div>

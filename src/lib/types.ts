@@ -83,6 +83,16 @@ export const LETTER_PURPOSES = [
   'Lainnya',
 ];
 
+export interface ResidentFilter {
+  gender?: 'L' | 'P' | 'none';
+  marital?: string;
+  generation?: string;
+}
+
+export interface FamilyFilter {
+  dawis?: string;
+}
+
 export const GENDER_LABELS: Record<string, string> = {
   L: 'Laki-laki',
   P: 'Perempuan',

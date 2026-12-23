@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Chips, Empty, Field, Loading, Modal, SearchSelect } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { errorMessage, formatDate, isDigits16, maskId } from '../lib/format';
-import { GENDER_LABELS, MARITAL_LABELS, type Dawis, type Family } from '../lib/types';
+import { GENDER_LABELS, MARITAL_LABELS, type Dawis, type Family, type FamilyFilter } from '../lib/types';
 
 interface Member {
   id: string;
@@ -28,7 +28,15 @@ interface ResidentLite {
 
 const emptyForm = { kk_number: '', address: '', notes: '', dawis_id: '' };
 
-export function Families({ onAddMember }: { onAddMember: (familyId: string) => void }) {
+export function Families({
+  onAddMember,
+  presetFilter,
+  onClearPreset,
+}: {
+  onAddMember: (familyId: string) => void;
+  presetFilter?: FamilyFilter | null;
+  onClearPreset?: () => void;
+}) {
   const [families, setFamilies] = useState<FamilyWithMembers[]>([]);
   const [dawisList, setDawisList] = useState<Dawis[]>([]);
   const [allResidents, setAllResidents] = useState<ResidentLite[]>([]);
@@ -68,12 +76,22 @@ export function Families({ onAddMember }: { onAddMember: (familyId: string) => v
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return families;
     return families.filter((f) => {
+      const okDawis =
+        !presetFilter?.dawis ||
+        (presetFilter.dawis === 'none' ? !f.dawis_id : f.dawis_id === presetFilter.dawis);
+      if (!okDawis) return false;
+      if (!q) return true;
       const head = f.residents.find((m) => m.is_head_of_family) ?? f.residents[0];
       return (f.kk_number ?? '').includes(q) || (head?.full_name.toLowerCase().includes(q) ?? false);
     });
-  }, [families, query]);
+  }, [families, query, presetFilter]);
+
+  const presetLabel = presetFilter?.dawis
+    ? presetFilter.dawis === 'none'
+      ? 'Dawis: Belum ditentukan'
+      : `Dawis: ${dawisList.find((d) => d.id === presetFilter.dawis)?.name ?? 'Dawis'}`
+    : '';
 
   function openAdd() {
     setEditing(null);
@@ -153,6 +171,16 @@ export function Families({ onAddMember }: { onAddMember: (familyId: string) => v
   return (
     <>
       <Alert message={notice} />
+      {presetFilter?.dawis ? (
+        <div className="filter-banner">
+          <span>
+            Filter dari beranda: <strong>{presetLabel}</strong> · {filtered.length} keluarga
+          </span>
+          <Button variant="secondary" small onClick={onClearPreset}>
+            Hapus filter
+          </Button>
+        </div>
+      ) : null}
       <div className="toolbar">
         <Field label="Cari keluarga" value={query} onChange={(v) => setQuery(v)} placeholder="Cari nomor KK atau nama kepala keluarga" />
         <Button onClick={openAdd}>+ Tambah Keluarga</Button>
@@ -162,7 +190,7 @@ export function Families({ onAddMember }: { onAddMember: (familyId: string) => v
         <Loading />
       ) : filtered.length === 0 ? (
         <Card>
-          <Empty text={query ? 'Keluarga tidak ditemukan.' : 'Belum ada data keluarga.'} />
+          <Empty text={query || presetFilter?.dawis ? 'Keluarga tidak ditemukan.' : 'Belum ada data keluarga.'} />
         </Card>
       ) : (
         filtered.map((f) => {

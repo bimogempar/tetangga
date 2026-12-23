@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Chips, Empty, Field, Loading, Modal, SearchSelect } from '../components/ui';
 import { supabase } from '../lib/supabase';
-import { errorMessage, formatDate, isDigits16, maskId } from '../lib/format';
-import { GENDER_LABELS, MARITAL_LABELS, type Resident } from '../lib/types';
+import { errorMessage, formatDate, generationOf, isDigits16, maskId } from '../lib/format';
+import { GENDER_LABELS, MARITAL_LABELS, type Resident, type ResidentFilter } from '../lib/types';
 
 interface FamilyLite {
   id: string;
@@ -25,7 +25,17 @@ const emptyResident = {
   family_id: '',
 };
 
-export function Residents({ presetFamily, onConsumed }: { presetFamily: string | null; onConsumed: () => void }) {
+export function Residents({
+  presetFamily,
+  onConsumed,
+  presetFilter,
+  onClearPreset,
+}: {
+  presetFamily: string | null;
+  onConsumed: () => void;
+  presetFilter?: ResidentFilter | null;
+  onClearPreset?: () => void;
+}) {
   const [residents, setResidents] = useState<Resident[]>([]);
   const [families, setFamilies] = useState<FamilyLite[]>([]);
   const [loading, setLoading] = useState(true);
@@ -71,9 +81,38 @@ export function Residents({ presetFamily, onConsumed }: { presetFamily: string |
         filter === 'semua' ||
         (filter === 'kepala' && r.is_head_of_family) ||
         (filter === 'anggota' && !r.is_head_of_family);
-      return okQuery && okFilter;
+      const okPreset =
+        !presetFilter ||
+        ((!presetFilter.gender || (presetFilter.gender === 'none' ? !r.gender : r.gender === presetFilter.gender)) &&
+          (!presetFilter.marital ||
+            (presetFilter.marital === 'none' ? !r.marital_status : r.marital_status === presetFilter.marital)) &&
+          (!presetFilter.generation || generationOf(r.birth_date) === presetFilter.generation));
+      return okQuery && okFilter && okPreset;
     });
-  }, [residents, query, filter]);
+  }, [residents, query, filter, presetFilter]);
+
+  const presetLabel = useMemo(() => {
+    if (!presetFilter) return '';
+    const parts: string[] = [];
+    if (presetFilter.gender) {
+      parts.push(presetFilter.gender === 'none' ? 'Gender: Belum diisi' : `Gender: ${GENDER_LABELS[presetFilter.gender]}`);
+    }
+    if (presetFilter.marital) {
+      parts.push(
+        presetFilter.marital === 'none'
+          ? 'Status perkawinan: Belum diisi'
+          : `Status perkawinan: ${MARITAL_LABELS[presetFilter.marital] ?? presetFilter.marital}`
+      );
+    }
+    if (presetFilter.generation) {
+      parts.push(
+        presetFilter.generation === 'Belum diisi'
+          ? 'Generasi: Tanggal lahir belum diisi'
+          : `Generasi: ${presetFilter.generation}`
+      );
+    }
+    return parts.join(' · ');
+  }, [presetFilter]);
 
   function openAdd() {
     setEditing(null);
@@ -145,6 +184,16 @@ export function Residents({ presetFamily, onConsumed }: { presetFamily: string |
 
   return (
     <>
+      {presetFilter ? (
+        <div className="filter-banner">
+          <span>
+            Filter dari beranda: <strong>{presetLabel}</strong> · {filtered.length} warga
+          </span>
+          <Button variant="secondary" small onClick={onClearPreset}>
+            Hapus filter
+          </Button>
+        </div>
+      ) : null}
       <Field label="Cari warga" value={query} onChange={setQuery} placeholder="Cari nama lengkap atau NIK" />
       <div className="toolbar">
         <div className="grow">
@@ -167,7 +216,7 @@ export function Residents({ presetFamily, onConsumed }: { presetFamily: string |
         <Loading />
       ) : filtered.length === 0 ? (
         <Card>
-          <Empty text={query || filter !== 'semua' ? 'Warga tidak ditemukan.' : 'Belum ada data warga.'} />
+          <Empty text={query || filter !== 'semua' || presetFilter ? 'Warga tidak ditemukan.' : 'Belum ada data warga.'} />
         </Card>
       ) : (
         filtered.map((r) => (
