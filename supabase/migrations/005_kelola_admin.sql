@@ -130,7 +130,7 @@ BEGIN
       confirmation_token, recovery_token, email_change_token_new, email_change
     ) VALUES (
       '00000000-0000-0000-0000-000000000000', v_uid, 'authenticated', 'authenticated',
-      v_email, crypt(v_birth::text, gen_salt('bf')), now(),
+      v_email, crypt(to_char(v_birth, 'YYYY-MM-DD'), gen_salt('bf')), now(),
       '{"provider":"email","providers":["email"]}',
       jsonb_build_object('display_name', v_name),
       now(), now(), '', '', '', ''
@@ -144,7 +144,7 @@ BEGIN
     );
   ELSE
     UPDATE auth.users
-    SET encrypted_password = crypt(v_birth::text, gen_salt('bf')),
+    SET encrypted_password = crypt(to_char(v_birth, 'YYYY-MM-DD'), gen_salt('bf')),
         email_confirmed_at = COALESCE(email_confirmed_at, now()),
         raw_user_meta_data = jsonb_build_object('display_name', v_name),
         updated_at = now()
