@@ -1,12 +1,12 @@
--- Jadikan BIMO GEMPAR BUONO (NIK 3520062406990001, lahir 1999-06-26) admin.
--- Login di aplikasi: NIK 3520062406990001 + tanggal lahir 26 Juni 1999.
+-- Jadikan BIMO GEMPAR BUONO (NIK 3520062406990001, lahir 1999-06-24) admin.
+-- Login di aplikasi: NIK 3520062406990001 + tanggal lahir 24 Juni 1999.
 -- Akun Auth dibuat dengan email sintetis 3520062406990001@tetangga.local, password = tanggal lahir (YYYY-MM-DD).
 -- Jalankan setelah migration 001, 002, dan seed.sql (sama seperti admin_setup.sql).
 
 DO $$
 DECLARE
   v_nik text := '3520062406990001';
-  v_birth date := '1999-06-26';
+  v_birth date := '1999-06-24';
   v_name text := 'BIMO GEMPAR BUONO';
   v_email text := v_nik || '@tetangga.local';
   v_uid uuid;
