@@ -48,10 +48,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     supabase
       .from('profiles')
-      .select('display_name')
+      .select('*')
       .eq('id', session.user.id)
       .maybeSingle()
-      .then(({ data }) => setDisplayName(data?.display_name ?? null));
+      .then(({ data }) => {
+        if (data && data.is_admin === false) {
+          supabase.auth.signOut();
+          return;
+        }
+        setDisplayName(data?.display_name ?? null);
+      });
   }, [session]);
 
   const value: AuthState = {
@@ -59,12 +65,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     displayName,
     loading,
     async signIn(nik, birthDate) {
-      const { error } = await supabase.auth.signInWithPassword({ email: nikToEmail(nik), password: birthDate });
-      if (!error) return { error: null };
-      if (error.message.includes('Invalid login credentials')) return { error: 'NIK atau tanggal lahir salah.' };
-      if (error.message.includes('Email not confirmed')) return { error: 'Akun belum dikonfirmasi. Jalankan supabase/admin_setup.sql di Supabase.' };
-      if (error.message.includes('Failed to fetch')) return { error: 'Tidak bisa terhubung ke Supabase. Cek VITE_SUPABASE_URL dan koneksi internet.' };
-      return { error: error.message };
+      const { data, error } = await supabase.auth.signInWithPassword({ email: nikToEmail(nik), password: birthDate });
+      if (error) {
+        if (error.message.includes('Invalid login credentials')) {
+          const { data: isAdmin, error: hintError } = await supabase.rpc('is_admin_nik', { p_nik: nik });
+          if (!hintError && isAdmin === true) return { error: 'Tanggal lahir tidak sesuai dengan data admin.' };
+          if (!hintError) return { error: 'NIK ini belum terdaftar sebagai admin. Minta admin RT menambahkan Anda lewat menu Admin.' };
+          return { error: 'Login gagal. Pastikan NIK dan tanggal lahir benar, atau minta admin RT mendaftarkan akun Anda.' };
+        }
+        if (error.message.includes('Email not confirmed')) return { error: 'Akun admin belum aktif. Jalankan migration 005 / admin_setup di Supabase.' };
+        if (error.message.includes('Failed to fetch')) return { error: 'Tidak bisa terhubung ke Supabase. Cek VITE_SUPABASE_URL dan koneksi internet.' };
+        return { error: error.message };
+      }
+      const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', data.user.id)
+        .maybeSingle();
+      if (!profileError && profile && profile.is_admin === false) {
+        await supabase.auth.signOut();
+        return { error: 'Akun ini bukan admin. Minta admin RT menambahkan NIK Anda lewat menu Admin.' };
+      }
+      return { error: null };
     },
     async signOut() {
       await supabase.auth.signOut();

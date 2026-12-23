@@ -46,12 +46,12 @@ BEGIN
   END IF;
 
   UPDATE public.profiles
-  SET display_name = v_name, resident_id = v_resident, updated_at = now()
+  SET display_name = v_name, resident_id = v_resident, is_admin = true, updated_at = now()
   WHERE id = v_uid;
 
   IF NOT FOUND THEN
-    INSERT INTO public.profiles (id, display_name, resident_id)
-    VALUES (v_uid, v_name, v_resident)
-    ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, resident_id = EXCLUDED.resident_id;
+    INSERT INTO public.profiles (id, display_name, resident_id, is_admin)
+    VALUES (v_uid, v_name, v_resident, true)
+    ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, resident_id = EXCLUDED.resident_id, is_admin = true;
   END IF;
 END $$;

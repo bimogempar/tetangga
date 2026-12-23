@@ -5,15 +5,17 @@ import { Dashboard } from './pages/Dashboard';
 import { Families } from './pages/Families';
 import { Residents } from './pages/Residents';
 import { Letters } from './pages/Letters';
+import { Admins } from './pages/Admins';
 import type { FamilyFilter, ResidentFilter } from './lib/types';
 
-type Tab = 'beranda' | 'keluarga' | 'warga' | 'surat';
+type Tab = 'beranda' | 'keluarga' | 'warga' | 'surat' | 'admin';
 
 const TABS: { id: Tab; label: string; title: string; sub: string }[] = [
   { id: 'beranda', label: 'Beranda', title: 'Beranda', sub: 'Ringkasan data keluarga, warga, dan surat pengantar RT 02 / RW 01.' },
   { id: 'keluarga', label: 'Keluarga', title: 'Daftar Keluarga (KK)', sub: 'Kelola data Kartu Keluarga, alamat, dan anggota keluarga.' },
   { id: 'warga', label: 'Warga', title: 'Data Warga', sub: 'Kelola data individu warga yang terhubung dengan Kartu Keluarga.' },
   { id: 'surat', label: 'Surat', title: 'Surat Pengantar & Riwayat', sub: 'Buat surat pengantar warga dan lihat riwayat surat yang pernah diterbitkan.' },
+  { id: 'admin', label: 'Admin', title: 'Kelola Admin', sub: 'Tambah dan lihat akun admin yang bisa masuk ke aplikasi.' },
 ];
 
 function Login() {
@@ -42,7 +44,7 @@ function Login() {
       <form className="card login-card" onSubmit={submit}>
         <h2 style={{ fontSize: 18, margin: '0 0 4px' }}>Masuk Administrator</h2>
         <div className="muted" style={{ marginBottom: 14 }}>
-          Gunakan NIK dan tanggal lahir yang terdaftar.
+          Gunakan NIK dan tanggal lahir yang terdaftar sebagai admin.
         </div>
         <Alert message={error} />
         <Field
@@ -143,6 +145,7 @@ function Shell() {
           />
         )}
         {tab === 'surat' && <Letters />}
+        {tab === 'admin' && <Admins />}
       </main>
     </div>
   );

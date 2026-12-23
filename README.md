@@ -5,7 +5,7 @@ Aplikasi administrasi lingkungan RT 02 / RW 01 — React + Vite + TypeScript + S
 ## Setup
 
 1. Buat project Supabase (free tier).
-2. Buka SQL Editor, jalankan berurutan: `supabase/migrations/001_initial_schema.sql`, `supabase/migrations/002_feedback.sql`, `supabase/migrations/003_surat_fields.sql`, `supabase/migrations/004_warga_tanpa_keluarga.sql`, lalu `supabase/seed.sql` (data dari Excel DAWIS 1–3; opsional kalau mau mulai kosong).
+2. Buka SQL Editor, jalankan berurutan: `supabase/migrations/001_initial_schema.sql`, `supabase/migrations/002_feedback.sql`, `supabase/migrations/003_surat_fields.sql`, `supabase/migrations/004_warga_tanpa_keluarga.sql`, `supabase/migrations/005_kelola_admin.sql`, lalu `supabase/seed.sql` (data dari Excel DAWIS 1–3; opsional kalau mau mulai kosong).
 3. Jalankan `supabase/admin_setup.sql` untuk membuat akun admin TRI WIJOSO SUDIRO (login: NIK `3520062505570002` + tanggal lahir `1957-05-25`). Akun Auth memakai email sintetis `<NIK>@tetangga.local` dengan password = tanggal lahir (YYYY-MM-DD). `profiles.display_name` dipakai sebagai penanda tangan surat.
 4. Salin `.env.example` menjadi `.env`, isi `VITE_SUPABASE_URL` dan `VITE_SUPABASE_PUBLISHABLE_KEY` (Project Settings → API, nama lama: anon key). Jangan pernah pakai `service_role` / secret key di frontend.
 5. `npm install` lalu `npm run dev`, buka `http://localhost:5173`.
