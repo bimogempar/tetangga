@@ -1,8 +1,9 @@
 -- Migration 005: role admin + fitur kelola admin dari aplikasi
 
--- 1. Tandai admin di profiles. Semua akun yang sudah ada sebelumnya dianggap admin.
-ALTER TABLE profiles ADD COLUMN is_admin BOOLEAN NOT NULL DEFAULT false;
-UPDATE profiles SET is_admin = true;
+-- 1. Tandai admin di profiles. Profil yang terhubung ke data warga (admin lama) dianggap admin.
+-- Aman dijalankan ulang (idempotent).
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT false;
+UPDATE profiles SET is_admin = true WHERE resident_id IS NOT NULL AND is_admin = false;
 
 -- 2. Helper cek admin (SECURITY DEFINER supaya tidak kena RLS profiles)
 CREATE OR REPLACE FUNCTION public.is_admin()
