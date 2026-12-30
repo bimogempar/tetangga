@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Badge, Button, Card, Chips, Empty, Field, Loading, Modal, SearchSelect } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -14,7 +14,7 @@ interface ResidentOption {
   gender: 'L' | 'P' | null;
   religion: string | null;
   occupation: string | null;
-  families: { id: string; kk_number: string | null; address: string } | null;
+  families: { id: string; address: string } | null;
 }
 
 interface LetterView extends Letter {
@@ -26,11 +26,28 @@ interface LetterView extends Letter {
     gender: 'L' | 'P' | null;
     religion: string | null;
     occupation: string | null;
-    families: { address: string; kk_number: string | null } | null;
+    families: { address: string } | null;
   } | null;
 }
 
-const RESIDENT_JOIN = '*, families(address, kk_number)';
+interface LetterDocProps {
+  residentName: string;
+  residentNik: string | null;
+  birthplace: string | null;
+  birthDate: string | null;
+  gender: 'L' | 'P' | null;
+  religion: string | null;
+  occupation: string | null;
+  address: string;
+  letterNumber: string;
+  purposes: string[];
+  purposeOther: string;
+  purposeFallback: string;
+  date: string;
+  signer: string;
+}
+
+const RESIDENT_JOIN = '*, families(address)';
 
 export function Letters() {
   const { session, displayName } = useAuth();
@@ -46,12 +63,14 @@ export function Letters() {
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<LetterView | null>(null);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const pdfRef = useRef<HTMLDivElement>(null);
 
   async function load() {
     const [res, letRes] = await Promise.all([
       supabase
         .from('residents')
-        .select('*, families(id, kk_number, address)')
+        .select('*, families(id, address)')
         .order('full_name', { ascending: true }),
       supabase.from('letters').select(`*, residents(${RESIDENT_JOIN})`).order('created_at', { ascending: false }),
     ]);
@@ -142,9 +161,37 @@ export function Letters() {
     await load();
   }
 
+  async function resetAllLetters() {
+    if (!window.confirm('Hapus SEMUA data surat? Semua riwayat surat akan hilang permanen dan nomor surat otomatis mulai dari 01 lagi.')) return;
+    if (!window.confirm('Yakin? Tindakan ini tidak bisa dibatalkan.')) return;
+    const { error } = await supabase.from('letters').delete().gte('created_at', '1970-01-01T00:00:00Z');
+    if (error) return setFormError(errorMessage(error, 'Gagal mereset data surat.'));
+    setNotice('Semua data surat sudah direset.');
+    setFormError(null);
+    setPreview(null);
+    await load();
+  }
+
+  function docProps(letter: LetterView): LetterDocProps {
+    return {
+      residentName: letter.residents?.full_name ?? '-',
+      residentNik: letter.residents?.nik ?? null,
+      birthplace: letter.residents?.birthplace ?? null,
+      birthDate: letter.residents?.birth_date ?? null,
+      gender: letter.residents?.gender ?? null,
+      religion: letter.residents?.religion ?? null,
+      occupation: letter.residents?.occupation ?? null,
+      address: letter.residents?.families?.address ?? '-',
+      letterNumber: letter.letter_number ?? '-',
+      purposes: letter.purposes ?? [],
+      purposeOther: letter.purpose_other ?? '',
+      purposeFallback: letter.purposes && letter.purposes.length > 0 ? '' : letter.purpose,
+      date: letter.issued_at ?? letter.created_at,
+      signer: displayName || 'TRI WIJOSO SUDIRO',
+    };
+  }
+
   function print(letter: LetterView) {
-    const win = window.open('', '_blank');
-    if (!win) return;
     const origin = window.location.origin;
     const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
     const r = letter.residents;
@@ -158,7 +205,7 @@ export function Letters() {
       </tr>`;
     const half = 10;
     const body = `
-      <div style="font-family:Arial,Helvetica,sans-serif;max-width:800px;margin:24px auto;color:#000;font-size:13px;line-height:1.5">
+      <div style="font-family:Arial,Helvetica,sans-serif;max-width:800px;margin:0 auto;color:#000;font-size:13px;line-height:1.5">
         <table style="width:100%;border-collapse:collapse">
           <tr>
             <td style="width:78px;vertical-align:middle"><img src="${origin}/logo-magetan.jpg" style="width:68px;height:auto" /></td>
@@ -179,7 +226,7 @@ export function Letters() {
           <tr><td style="padding:1px 10px 1px 0;vertical-align:top">Nama</td><td style="padding:1px 0;vertical-align:top">: <strong>${esc(r?.full_name ?? '-')}</strong></td></tr>
           <tr><td style="padding:1px 10px 1px 0;vertical-align:top">Tempat tgl lahir</td><td style="padding:1px 0;vertical-align:top">: ${esc(r?.birthplace ?? '-')}, ${esc(formatDateDash(r?.birth_date))}</td></tr>
           <tr><td style="padding:1px 10px 1px 0;vertical-align:top">Jenis kelamin</td><td style="padding:1px 0;vertical-align:top">: ${esc(r?.gender ? GENDER_LABELS[r.gender] : '-')}</td></tr>
-          <tr><td style="padding:1px 10px 1px 0;vertical-align:top">NIK</td><td style="padding:1px 0;vertical-align:top">: ${esc(r?.nik ?? '-')} / ${esc(r?.families?.kk_number ?? '-')}</td></tr>
+          <tr><td style="padding:1px 10px 1px 0;vertical-align:top">NIK</td><td style="padding:1px 0;vertical-align:top">: ${esc(r?.nik ?? '-')}</td></tr>
           <tr><td style="padding:1px 10px 1px 0;vertical-align:top">Agama</td><td style="padding:1px 0;vertical-align:top">: ${esc(r?.religion ?? '-')}</td></tr>
           <tr><td style="padding:1px 10px 1px 0;vertical-align:top">Pekerjaan</td><td style="padding:1px 0;vertical-align:top">: ${esc(r?.occupation ?? '-')}</td></tr>
           <tr><td style="padding:1px 10px 1px 0;vertical-align:top">Alamat</td><td style="padding:1px 0;vertical-align:top">: ${esc(r?.families?.address ?? '-')}</td></tr>
@@ -200,11 +247,80 @@ export function Letters() {
           <div style="font-weight:bold;text-decoration:underline">${esc(displayName || 'TRI WIJOSO SUDIRO')}</div>
         </div>
       </div>`;
-    win.document.write(`<html><head><title>Surat Pengantar - ${esc(r?.full_name ?? '')}</title></head><body>${body}</body></html>`);
-    win.document.close();
-    win.focus();
-    win.print();
+    const html = `<!doctype html><html><head><title>Surat Pengantar - ${esc(r?.full_name ?? '')}</title>
+      <style>@page{size:A4;margin:12mm}html,body{margin:0;padding:0;background:#fff}</style>
+      </head><body>${body}</body></html>`;
+
+    // Hidden iframe: tidak kena popup blocker seperti window.open.
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const frameDoc = iframe.contentDocument;
+    if (!frameDoc) {
+      iframe.remove();
+      return;
+    }
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+    const imgs = Array.from(frameDoc.images);
+    Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise<void>((resolve) => {
+              img.onload = () => resolve();
+              img.onerror = () => resolve();
+            })
+      )
+    ).then(() => {
+      setTimeout(() => {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+        setTimeout(() => iframe.remove(), 1500);
+      }, 100);
+    });
     markPrinted(letter);
+  }
+
+  async function downloadPdf(letter: LetterView) {
+    if (!pdfRef.current) return;
+    setPdfBusy(true);
+    try {
+      const imgs = Array.from(pdfRef.current.querySelectorAll('img'));
+      await Promise.all(
+        imgs.map((img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise<void>((resolve) => {
+                img.onload = () => resolve();
+                img.onerror = () => resolve();
+              })
+        )
+      );
+      const html2pdf = (await import('html2pdf.js')).default;
+      const cleanName = (letter.residents?.full_name ?? 'warga').replace(/[^\w\s-]/g, '').trim() || 'warga';
+      await html2pdf()
+        .set({
+          margin: 0,
+          filename: `Surat Pengantar - ${cleanName}.pdf`,
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        })
+        .from(pdfRef.current)
+        .save();
+      markPrinted(letter);
+    } catch {
+      window.alert('Gagal membuat PDF. Coba lagi beberapa saat.');
+    } finally {
+      setPdfBusy(false);
+    }
   }
 
   return (
@@ -279,7 +395,6 @@ export function Letters() {
             <LetterDoc
               residentName={selectedResident.full_name}
               residentNik={selectedResident.nik}
-              kkNumber={selectedResident.families?.kk_number ?? null}
               birthplace={selectedResident.birthplace}
               birthDate={selectedResident.birth_date}
               gender={selectedResident.gender}
@@ -299,7 +414,16 @@ export function Letters() {
         </Card>
       </div>
 
-      <h3 className="section-title">Riwayat Surat Diterbitkan</h3>
+      <div className="row" style={{ alignItems: 'center', marginTop: 14, marginBottom: 8 }}>
+        <h3 className="section-title grow" style={{ margin: 0 }}>
+          Riwayat Surat Diterbitkan
+        </h3>
+        {letters.length > 0 ? (
+          <Button variant="danger" small onClick={resetAllLetters}>
+            Reset Semua Surat
+          </Button>
+        ) : null}
+      </div>
       {loading ? (
         <Loading />
       ) : letters.length === 0 ? (
@@ -331,28 +455,20 @@ export function Letters() {
       <Modal open={!!preview} title="Surat Pengantar" onClose={() => setPreview(null)}>
         {preview ? (
           <>
-            <LetterDoc
-              residentName={preview.residents?.full_name ?? '-'}
-              residentNik={preview.residents?.nik ?? null}
-              kkNumber={preview.residents?.families?.kk_number ?? null}
-              birthplace={preview.residents?.birthplace ?? null}
-              birthDate={preview.residents?.birth_date ?? null}
-              gender={preview.residents?.gender ?? null}
-              religion={preview.residents?.religion ?? null}
-              occupation={preview.residents?.occupation ?? null}
-              address={preview.residents?.families?.address ?? '-'}
-              letterNumber={preview.letter_number ?? '-'}
-              purposes={preview.purposes ?? []}
-              purposeOther={preview.purpose_other ?? ''}
-              purposeFallback={preview.purposes && preview.purposes.length > 0 ? '' : preview.purpose}
-              date={preview.issued_at ?? preview.created_at}
-              signer={displayName || 'TRI WIJOSO SUDIRO'}
-            />
-            <div className="row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
+            <LetterDoc {...docProps(preview)} />
+            <div className="pdf-holder" ref={pdfRef} aria-hidden="true">
+              <LetterDoc {...docProps(preview)} />
+            </div>
+            <div className="row wrap" style={{ marginTop: 12, justifyContent: 'space-between' }}>
               <Button variant="danger" onClick={() => removeLetter(preview)}>
                 Hapus Surat
               </Button>
-              <Button onClick={() => print(preview)}>{preview.status === 'printed' ? 'Cetak Ulang' : 'Cetak Surat'}</Button>
+              <div className="row">
+                <Button variant="secondary" onClick={() => downloadPdf(preview)} disabled={pdfBusy}>
+                  {pdfBusy ? 'Membuat PDF...' : 'Download PDF'}
+                </Button>
+                <Button onClick={() => print(preview)}>{preview.status === 'printed' ? 'Cetak Ulang' : 'Cetak Surat'}</Button>
+              </div>
             </div>
           </>
         ) : null}
@@ -361,23 +477,7 @@ export function Letters() {
   );
 }
 
-function LetterDoc(props: {
-  residentName: string;
-  residentNik: string | null;
-  kkNumber: string | null;
-  birthplace: string | null;
-  birthDate: string | null;
-  gender: 'L' | 'P' | null;
-  religion: string | null;
-  occupation: string | null;
-  address: string;
-  letterNumber: string;
-  purposes: string[];
-  purposeOther: string;
-  purposeFallback: string;
-  date: string;
-  signer: string;
-}) {
+function LetterDoc(props: LetterDocProps) {
   const left = LETTER_PURPOSES.slice(0, 10);
   const right = LETTER_PURPOSES.slice(10);
   const renderItem = (p: string, i: number) => (
@@ -416,9 +516,7 @@ function LetterDoc(props: {
         <span>Jenis kelamin</span>
         <span>: {props.gender ? GENDER_LABELS[props.gender] : '-'}</span>
         <span>NIK</span>
-        <span>
-          : {props.residentNik ?? '-'} / {props.kkNumber ?? '-'}
-        </span>
+        <span>: {props.residentNik ?? '-'}</span>
         <span>Agama</span>
         <span>: {props.religion ?? '-'}</span>
         <span>Pekerjaan</span>

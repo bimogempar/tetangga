@@ -213,6 +213,11 @@ textarea.input { min-height: 76px; resize: vertical; }
 .letter-doc .sign-img { height: 56px; display: block; margin: 2px auto; }
 .letter-doc .signer { font-weight: 700; text-decoration: underline; }
 
+.pdf-holder { position: fixed; left: -10000px; top: 0; width: 794px; background: #fff; z-index: -1; }
+.pdf-holder .letter-doc { width: 794px; border: 0; border-radius: 0; padding: 48px 56px; font-size: 12px; }
+.pdf-holder .letter-doc .doc-check-item { font-size: 11px; }
+.pdf-holder .letter-doc .sign-img { height: 64px; }
+
 .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; margin-bottom: 12px; }
 @media (max-width: 520px) {
   .check-grid { grid-template-columns: 1fr; }
