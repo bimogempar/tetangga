@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, Badge, Button, Card, Chips, Empty, Field, Loading, Modal, SearchSelect } from '../components/ui';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -64,7 +64,6 @@ export function Letters() {
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<LetterView | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const pdfRef = useRef<HTMLDivElement>(null);
 
   async function load() {
     const [res, letRes] = await Promise.all([
@@ -289,32 +288,147 @@ export function Letters() {
   }
 
   async function downloadPdf(letter: LetterView) {
-    if (!pdfRef.current) return;
     setPdfBusy(true);
     try {
-      const imgs = Array.from(pdfRef.current.querySelectorAll('img'));
-      await Promise.all(
-        imgs.map((img) =>
-          img.complete
-            ? Promise.resolve()
-            : new Promise<void>((resolve) => {
-                img.onload = () => resolve();
-                img.onerror = () => resolve();
-              })
-        )
-      );
-      const html2pdf = (await import('html2pdf.js')).default;
-      const cleanName = (letter.residents?.full_name ?? 'warga').replace(/[^\w\s-]/g, '').trim() || 'warga';
-      await html2pdf()
-        .set({
-          margin: 0,
-          filename: `Surat Pengantar - ${cleanName}.pdf`,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        })
-        .from(pdfRef.current)
-        .save();
+      const d = docProps(letter);
+      const [{ jsPDF }, logo, ttd] = await Promise.all([
+        import('jspdf'),
+        loadImageData('/logo-magetan.jpg'),
+        loadImageData('/ttd-ketua.png'),
+      ]);
+      const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      const left = 20;
+      const right = 190;
+      const contentWidth = right - left;
+
+      // Kop surat
+      const logoW = 17;
+      const logoH = (logo.height / logo.width) * logoW;
+      doc.addImage(logo.dataUrl, logo.format, left, 11, logoW, logoH);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.text('KELURAHAN SUKOWINANGUN KEC / KAB MAGETAN', 105, 18, { align: 'center' });
+      doc.text('RT.02 RW.01', 105, 25, { align: 'center' });
+      doc.setLineWidth(0.9);
+      doc.line(left, 33, right, 33);
+      doc.setLineWidth(0.25);
+      doc.line(left, 34.6, right, 34.6);
+
+      // Judul & nomor
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14);
+      doc.text('SURAT PENGANTAR', 105, 45, { align: 'center' });
+      const titleW = doc.getTextWidth('SURAT PENGANTAR');
+      doc.setLineWidth(0.4);
+      doc.line(105 - titleW / 2, 46.3, 105 + titleW / 2, 46.3);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      doc.text(`Nomor : ${d.letterNumber}`, 105, 52, { align: 'center' });
+
+      // Pembuka
+      let y = 62;
+      const opening =
+        'Yang bertanda tangan kami Ketua RT.02 / RW.01 Kel. Sukowinangun Kec / Kab Magetan Menerangkan bahwa :';
+      const openingLines = doc.splitTextToSize(opening, contentWidth) as string[];
+      doc.text(openingLines, left, y);
+      y += openingLines.length * 4.8 + 2.5;
+
+      // Data warga
+      const fields: { label: string; value: string; bold?: boolean }[] = [
+        { label: 'Nama', value: d.residentName, bold: true },
+        { label: 'Tempat tgl lahir', value: `${d.birthplace ?? '-'}, ${formatDateDash(d.birthDate)}` },
+        { label: 'Jenis kelamin', value: d.gender ? GENDER_LABELS[d.gender] : '-' },
+        { label: 'NIK', value: d.residentNik ?? '-' },
+        { label: 'Agama', value: d.religion ?? '-' },
+        { label: 'Pekerjaan', value: d.occupation ?? '-' },
+        { label: 'Alamat', value: d.address },
+      ];
+      const valueX = 67;
+      for (const f of fields) {
+        doc.setFont('helvetica', 'normal');
+        doc.text(f.label, left + 4, y);
+        doc.text(':', valueX - 4, y);
+        doc.setFont('helvetica', f.bold ? 'bold' : 'normal');
+        const valueLines = doc.splitTextToSize(f.value || '-', right - valueX) as string[];
+        doc.text(valueLines, valueX, y);
+        y += valueLines.length * 4.8 + 0.8;
+      }
+
+      // Kalimat keperluan
+      y += 2.5;
+      doc.setFont('helvetica', 'normal');
+      const purposeIntro =
+        'Bahwa yang namanya tersebut diatas benar-benar warga RT.02 - RW.01 Kelurahan Sukowinangun Kec / Kab Magetan, selanjutnya mempunyai keperluan untuk mengurus :';
+      const purposeLines = doc.splitTextToSize(purposeIntro, contentWidth) as string[];
+      doc.text(purposeLines, left, y);
+      y += purposeLines.length * 4.8 + 1.5;
+
+      // Checklist 2 kolom
+      const chosen = d.purposes;
+      const colLeft = left + 4;
+      const colRight = 108;
+      const drawColumn = (indices: number[], startX: number, startY: number) => {
+        let cy = startY;
+        const maxW = startX === colLeft ? colRight - colLeft - 8 : right - startX - 8;
+        for (const i of indices) {
+          const label =
+            LETTER_PURPOSES[i] + (LETTER_PURPOSES[i] === 'Lainnya' && d.purposeOther ? ` (${d.purposeOther})` : '');
+          doc.setLineWidth(0.25);
+          doc.rect(startX, cy - 3.2, 3.2, 3.2);
+          if (chosen.includes(LETTER_PURPOSES[i])) {
+            doc.setLineWidth(0.55);
+            doc.line(startX + 0.7, cy - 1.8, startX + 1.4, cy - 0.9);
+            doc.line(startX + 1.4, cy - 0.9, startX + 2.6, cy - 3.0);
+          }
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(9.5);
+          doc.text(`${i + 1}.`, startX + 4.6, cy);
+          const textLines = doc.splitTextToSize(label, maxW) as string[];
+          doc.text(textLines, startX + 9, cy);
+          cy += Math.max(1, textLines.length) * 4.5 + 0.4;
+        }
+        return cy;
+      };
+      const yLeft = drawColumn([0, 1, 2, 3, 4, 5, 6, 7, 8, 9], colLeft, y);
+      const yRight = drawColumn([10, 11, 12, 13, 14, 15, 16, 17, 18, 19], colRight, y);
+      y = Math.max(yLeft, yRight);
+
+      if (chosen.length === 0 && d.purposeFallback) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(10.5);
+        doc.text(`Keperluan: ${d.purposeFallback}`, left, y);
+        y += 5;
+      }
+
+      // Penutup
+      y += 2;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10.5);
+      const closing = doc.splitTextToSize(
+        'Demikian harap menjadikan maklum dan atas kerjasamanya disampaikan terima kasih',
+        contentWidth
+      ) as string[];
+      doc.text(closing, left, y);
+      y += closing.length * 4.8 + 8;
+
+      // Tanda tangan
+      const sigCenter = 155;
+      doc.text(`Sukowinangun : ${formatDateDash(d.date)}`, sigCenter, y, { align: 'center' });
+      y += 5;
+      doc.text('Ketua RT.02 / RW.01', sigCenter, y, { align: 'center' });
+      y += 2;
+      const sigH = 20;
+      const sigW = (ttd.width / ttd.height) * sigH;
+      doc.addImage(ttd.dataUrl, ttd.format, sigCenter - sigW / 2, y, sigW, sigH);
+      y += sigH + 4;
+      doc.setFont('helvetica', 'bold');
+      doc.text(d.signer, sigCenter, y, { align: 'center' });
+      const signerW = doc.getTextWidth(d.signer);
+      doc.setLineWidth(0.3);
+      doc.line(sigCenter - signerW / 2, y + 1, sigCenter + signerW / 2, y + 1);
+
+      const cleanName = d.residentName.replace(/[^\w\s-]/g, '').trim() || 'warga';
+      doc.save(`Surat Pengantar - ${cleanName}.pdf`);
       markPrinted(letter);
     } catch {
       window.alert('Gagal membuat PDF. Coba lagi beberapa saat.');
@@ -456,9 +570,6 @@ export function Letters() {
         {preview ? (
           <>
             <LetterDoc {...docProps(preview)} />
-            <div className="pdf-holder" ref={pdfRef} aria-hidden="true">
-              <LetterDoc {...docProps(preview)} />
-            </div>
             <div className="row wrap" style={{ marginTop: 12, justifyContent: 'space-between' }}>
               <Button variant="danger" onClick={() => removeLetter(preview)}>
                 Hapus Surat
@@ -475,6 +586,30 @@ export function Letters() {
       </Modal>
     </>
   );
+}
+
+async function loadImageData(url: string) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Gagal memuat gambar');
+  const blob = await res.blob();
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result));
+    fr.onerror = () => reject(fr.error);
+    fr.readAsDataURL(blob);
+  });
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Gagal memuat gambar'));
+    el.src = dataUrl;
+  });
+  return {
+    dataUrl,
+    format: blob.type.includes('png') ? 'PNG' : 'JPEG',
+    width: img.naturalWidth,
+    height: img.naturalHeight,
+  };
 }
 
 function LetterDoc(props: LetterDocProps) {
