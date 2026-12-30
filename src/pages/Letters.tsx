@@ -430,7 +430,8 @@ export function Letters() {
       const cleanName = d.residentName.replace(/[^\w\s-]/g, '').trim() || 'warga';
       doc.save(`Surat Pengantar - ${cleanName}.pdf`);
       markPrinted(letter);
-    } catch {
+    } catch (err) {
+      console.error('PDF error', err);
       window.alert('Gagal membuat PDF. Coba lagi beberapa saat.');
     } finally {
       setPdfBusy(false);
